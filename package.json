@@ -1,0 +1,21 @@
+{
+  "name": "kr-holiday-api",
+  "version": "1.0.0",
+  "description": "Korean public holiday and business-day API for AI agents, paid per call in USDC on Base via x402",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@coinbase/cdp-sdk": "latest",
+    "@x402/core": "latest",
+    "@x402/evm": "latest",
+    "@x402/svm": "latest",
+    "@x402/extensions": "latest",
+    "@x402/express": "latest",
+    "express": "^5.1.0"
+  }
+}
