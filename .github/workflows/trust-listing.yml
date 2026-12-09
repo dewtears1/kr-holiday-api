@@ -1,0 +1,54 @@
+name: List on Agent Trust Search
+
+# Run by hand: Actions tab -> "List on Agent Trust Search" -> Run workflow.
+# 1) verify_deploy checks the live endpoint, 2) get a free key, 3) submit_service.
+# The key is masked and never printed (public repo logs).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRUST: https://trust.llorm.com/api/trust/v1
+  SERVICE_URL: https://kr-holiday-api.onrender.com/v1/holidays?year=2027
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the service
+        run: |
+          curl -s -o /dev/null -w "health %{http_code}\n" --max-time 90 https://kr-holiday-api.onrender.com/health
+
+      - name: Check the live endpoint (verify_deploy)
+        run: |
+          curl -s --max-time 60 -G "$TRUST/verify" --data-urlencode "url=$SERVICE_URL" | jq .
+
+      - name: Get a free key and submit the listing
+        run: |
+          set -euo pipefail
+          KEY=$(curl -s --max-time 30 -X POST "$TRUST/key" \
+                  -H 'Content-Type: application/json' \
+                  -d '{"name":"kr-holiday-api"}' | jq -r '.api_key // empty')
+          if [ -z "$KEY" ]; then echo "Could not get a key"; exit 1; fi
+          echo "::add-mask::$KEY"
+
+          BODY=$(jq -n --arg url "$SERVICE_URL" '{
+            name: "Korean Holiday & Business-Day API",
+            url: $url,
+            kind: "x402",
+            category: "data",
+            tags: ["korea", "holidays", "business-days", "calendar", "scheduling", "public-holidays"],
+            description: "Korean public holidays (관공서의 공휴일) for 2026 and 2027, including substitute holidays and the 2026-06-03 local election day, from the official Korean calendar data (월력요항). GET /v1/holidays?year=2027 returns every holiday with date, weekday and Korean and English names ($0.01). Related endpoints on the same host, $0.002 each: /v1/is-business-day?date=YYYY-MM-DD, /v1/add-business-days?date=&days=, /v1/business-days-between?start=&end=. Weekends are Saturday and Sunday. Free discovery document at /. JSON responses; invalid input returns 400 before any payment.",
+            price_usd: 0.01,
+            pay_to: "0xB86760Cc843eD560b6F4799C8221520E38DeF2C7",
+            network: "eip155:8453",
+            contact: "https://github.com/dewtears1/kr-holiday-api"
+          }')
+
+          curl -s --max-time 30 -X POST "$TRUST/services" \
+            -H 'Content-Type: application/json' \
+            -H "Authorization: Bearer $KEY" \
+            -d "$BODY" | jq .
