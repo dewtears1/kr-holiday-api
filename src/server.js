@@ -56,6 +56,65 @@ app.get("/", (_req, res) => {
 });
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
+// Free: discovery files for agents (llms.txt and A2A agent card).
+const VERSION = "1.0.0";
+const UPDATED = "2026-12-09";
+const SUMMARY =
+  "Korean public holidays (incl. substitute holidays and election days) and Korean business-day calculations " +
+  `for ${YEARS.join(" and ")}, from the official Korean calendar data (월력요항). JSON over HTTPS, paid per call ` +
+  "in USDC on Base via x402. No account or API key.";
+const origin = (req) => `${req.protocol}://${req.get("host")}`;
+app.set("trust proxy", true);
+
+app.get("/llms.txt", (req, res) => {
+  const o = origin(req);
+  const lines = [
+    "# Korean Holiday & Business-Day API",
+    "",
+    `> ${SUMMARY}`,
+    "",
+    `Version ${VERSION}, data updated ${UPDATED}. Weekends are Saturday and Sunday. Dates are YYYY-MM-DD calendar dates (Asia/Seoul).`,
+    "",
+    "## Endpoints (GET)",
+    ...Object.entries(ROUTES).map(([p, r]) => `- ${o}${r.example} - ${r.price} - ${r.description}`),
+    "",
+    "## Payment",
+    `- Protocol: x402 v2. Network: ${NETWORK}. Asset: USDC. Pay to: ${payTo}.`,
+    "- Call an endpoint without payment to get HTTP 402 with the payment requirements, then retry with the signed payment.",
+    "- Invalid input returns HTTP 400 before any payment, so a bad request costs nothing.",
+    "- Free quota: none for data endpoints. Free: / (discovery JSON), /llms.txt, /.well-known/agent-card.json, /health.",
+    "",
+    "## Discovery",
+    `- JSON: ${o}/`,
+    `- Agent card: ${o}/.well-known/agent-card.json`,
+    "- Source: https://github.com/dewtears1/kr-holiday-api",
+  ];
+  res.type("text/plain; charset=utf-8").send(lines.join("\n") + "\n");
+});
+
+app.get("/.well-known/agent-card.json", (req, res) => {
+  const o = origin(req);
+  res.json({
+    name: "Korean Holiday & Business-Day API",
+    description: SUMMARY,
+    url: `${o}/`,
+    version: VERSION,
+    provider: { organization: "kr-holiday-api", url: "https://github.com/dewtears1/kr-holiday-api" },
+    documentationUrl: `${o}/llms.txt`,
+    defaultInputModes: ["application/json"],
+    defaultOutputModes: ["application/json"],
+    capabilities: { streaming: false },
+    payment: { protocol: "x402", network: NETWORK, asset: "USDC", pay_to: payTo },
+    skills: Object.entries(ROUTES).map(([p, r]) => ({
+      id: p.replace("/v1/", ""),
+      name: p.replace("/v1/", "").replace(/-/g, " "),
+      description: `${r.description} Price ${r.price} per call. GET ${o}${p}`,
+      tags: ["korea", "holidays", "business-days", "calendar"],
+      examples: [`${o}${r.example}`],
+    })),
+  });
+});
+
 // Validate input BEFORE the payment step, so a bad request never costs the caller anything.
 app.use((req, res, next) => {
   const r = req.method === "GET" && ROUTES[req.path];

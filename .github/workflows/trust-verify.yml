@@ -1,0 +1,22 @@
+name: Check with Agent Trust Search
+
+# Run by hand after a deploy: runs verify_deploy (free, no key) on the live endpoint.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the service
+        run: |
+          curl -s -o /dev/null -w "health %{http_code}\n" --max-time 90 https://kr-holiday-api.onrender.com/health
+      - name: verify_deploy
+        run: |
+          curl -s --max-time 60 -G "https://trust.llorm.com/api/trust/v1/verify" \
+            --data-urlencode "url=https://kr-holiday-api.onrender.com/v1/holidays?year=2027" \
+            | jq '{verdict, passed, warnings, failed, summary, observed}'
