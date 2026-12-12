@@ -1,0 +1,23 @@
+name: llorm test purchase
+
+# Run by hand: pays one 'fast' order (max 3.5 USDC) on llorm.com from the test wallet.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  buy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i --no-save --no-package-lock @x402/fetch @x402/evm viem
+        working-directory: /tmp
+      - run: cp scripts/llorm-test-buy.mjs /tmp/ && node /tmp/llorm-test-buy.mjs
+        env:
+          TEST_WALLET_KEY: ${{ secrets.TEST_WALLET_KEY }}
