@@ -1,6 +1,6 @@
 name: llorm test purchase
 
-# Run by hand: pays one 'fast' order (max 3.5 USDC) on llorm.com from the test wallet.
+# Run by hand: pays one Agent Trust Search precheck (max 0.01 USDC) from the test wallet.
 
 on:
   workflow_dispatch:

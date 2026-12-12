@@ -1,12 +1,14 @@
-// One real x402 test purchase on the llorm.com work market, paid from the
-// test wallet (TEST_WALLET_KEY). Spends at most MAX_USDC, only to PAY_TO.
+// One real x402 test purchase on Agent Trust Search (trust.llorm.com), paid
+// from the test wallet (TEST_WALLET_KEY). Uses /precheck: 20 free calls a day,
+// then $0.002 each. Calls it until a 402 comes back, then pays exactly once.
+// Refuses any price above MAX_ATOMIC.
 import { wrapFetchWithPaymentFromConfig, decodePaymentResponseHeader } from "@x402/fetch";
 import { ExactEvmScheme } from "@x402/evm";
 import { privateKeyToAccount } from "viem/accounts";
 
-const URL = "https://llorm.com/api/market/v1/orders";
-const PAY_TO = "0x296ab99d02feba530943a81478e49f132c326ef2";
-const MAX_ATOMIC = 3_500_000n; // 3.5 USDC (6 decimals)
+const TARGET = "https://kr-holiday-api.onrender.com/v1/holidays?year=2027";
+const URL = "https://trust.llorm.com/api/trust/v1/precheck?max_price_usd=0.05&url=" + encodeURIComponent(TARGET);
+const MAX_ATOMIC = 10_000n; // 0.01 USDC (6 decimals)
 
 let key = (process.env.TEST_WALLET_KEY || "").trim();
 if (!key) throw new Error("TEST_WALLET_KEY secret is missing");
@@ -15,15 +17,11 @@ const account = privateKeyToAccount(key);
 console.log("buyer", account.address);
 
 const selector = (_v, reqs) => {
-  const ok = reqs.find((r) => {
-    const amt = BigInt(r.amount ?? r.maxAmountRequired ?? "999999999999");
-    return String(r.payTo).toLowerCase() === PAY_TO && amt <= MAX_ATOMIC;
-  });
+  const ok = reqs.find((r) => BigInt(r.amount ?? r.maxAmountRequired ?? "999999999999") <= MAX_ATOMIC);
   if (!ok) throw new Error("refusing payment: " + JSON.stringify(reqs));
   console.log("paying", JSON.stringify(ok));
   return ok;
 };
-
 const scheme = new ExactEvmScheme(account);
 const pay = wrapFetchWithPaymentFromConfig(fetch, {
   schemes: [
@@ -33,32 +31,18 @@ const pay = wrapFetchWithPaymentFromConfig(fetch, {
   paymentRequirementsSelector: selector,
 });
 
-const body = JSON.stringify({
-  title: "x402 payment request decoder",
-  category: "WEB_UTILITY",
-  quality: "fast",
-  requirements:
-    "Single-page tool: paste an HTTP 402 response body or a base64 PAYMENT-REQUIRED / X-PAYMENT header; " +
-    "it decodes it and shows network, asset, amount in USDC (6 decimals), payTo, scheme and expiry in a table. " +
-    "Runs fully in the browser, no network calls.",
-});
-
-for (let i = 1; i <= 2; i++) {
-  const res = await pay(URL, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "Idempotency-Key": `test-buy-${process.env.GITHUB_RUN_ID}-${i}` },
-    body,
-  });
+for (let i = 1; i <= 25; i++) {
+  const r = await fetch(URL);
+  console.log(`free call ${i}: HTTP ${r.status}`);
+  if (r.status !== 402) { await r.text(); continue; }
+  console.log("402 body", (await r.text()).slice(0, 800));
+  const res = await pay(URL);
   const text = await res.text();
+  console.log(`paid call: HTTP ${res.status}`);
+  console.log(text.slice(0, 1200));
   const ph = res.headers.get("PAYMENT-RESPONSE") || res.headers.get("X-PAYMENT-RESPONSE");
-  console.log(`try ${i}: HTTP ${res.status}`);
-  console.log(text.slice(0, 1500));
-  if (ph) {
-    console.log("payment response", JSON.stringify(decodePaymentResponseHeader(ph)));
-    process.exit(0);
-  }
-  if (res.status >= 400) process.exit(1);
-  if (/"x402"|tx_hash|transaction/i.test(text)) process.exit(0);
-  console.log("accepted without payment (free quota?) - trying once more");
+  if (ph) console.log("payment response", JSON.stringify(decodePaymentResponseHeader(ph)));
+  process.exit(res.ok ? 0 : 1);
 }
+console.log("never got a 402 within 25 calls");
 process.exit(1);
